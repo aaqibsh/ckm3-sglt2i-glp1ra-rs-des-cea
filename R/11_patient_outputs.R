@@ -94,7 +94,11 @@ subgroup_labels <- function(ps) {
                   labels = c("UACR <30 mg/g", "UACR 30-299 mg/g", "UACR >=300 mg/g")),
     sg_age = ifelse(age < 65, "Age <65 y", "Age >=65 y"),
     sg_sex = ifelse(sex == 1, "Male", "Female"),
-    sg_risk = ifelse(risk_equivalent, "Meets Stage 3 risk-equivalent", "Does not meet risk-equivalent")
+    sg_risk = ifelse(risk_equivalent, "Meets Stage 3 risk-equivalent", "Does not meet risk-equivalent"),
+    # CKD = eGFR < 60 or UACR >= 30; metabolic-predominant = type 2 diabetes without CKD
+    sg_phenotype = ifelse(diabetes == 1,
+                          ifelse(egfr < 60 | uacr >= 30, "Diabetes and CKD", "Diabetes without CKD (metabolic-predominant)"),
+                          ifelse(egfr < 60 | uacr >= 30, "CKD without diabetes", "Neither diabetes nor CKD"))
   )]
   ps
 }
@@ -104,12 +108,13 @@ subgroup_labels <- function(ps) {
 #' @param ps Output of patient_summary()
 #' @param wtp Willingness-to-pay threshold
 #' @param comparisons List of c(intervention, comparator)
-#' @return data.table: dimension, subgroup, n, comparison, inc_cost, inc_qaly, icer_label, inmb
+#' @return data.table: dimension, subgroup, n, comparison, inc_cost, inc_qaly, icer_label, inmb,
+#'   Monte Carlo SEs (se_inc_cost, se_inc_qaly, se_inmb)
 subgroup_table <- function(ps, wtp = 120000, comparisons = DEFAULT_COMPARISONS) {
   ps <- subgroup_labels(ps)
   dims <- c(Overall = NA, `Diabetes status` = "sg_diabetes", `Baseline eGFR` = "sg_egfr",
             `Baseline UACR` = "sg_uacr", Age = "sg_age", Sex = "sg_sex",
-            `Stage 3 risk-equivalent` = "sg_risk")
+            `Stage 3 risk-equivalent` = "sg_risk", Phenotype = "sg_phenotype")
   rbindlist(lapply(names(dims), function(dn) {
     col <- dims[[dn]]
     groups <- if (is.na(col)) list(Overall = rep(TRUE, nrow(ps))) else
@@ -121,6 +126,17 @@ subgroup_table <- function(ps, wtp = 120000, comparisons = DEFAULT_COMPARISONS) 
                        total_qalys = setNames(means$qalys, means$arm),
                        total_lys = setNames(means$lys, means$arm))
       out <- rbindlist(lapply(comparisons, function(cp) compare_arms(res_like, cp[1], cp[2], wtp)))
+      # Monte Carlo SE: arms share common random numbers, so per-patient paired
+      # differences are independent across patients (SE = SD / sqrt(n))
+      w <- dcast(sub, pat_id ~ arm, value.var = c("costs", "qalys"))
+      se <- rbindlist(lapply(comparisons, function(cp) {
+        dc <- w[[paste0("costs_", cp[1])]] - w[[paste0("costs_", cp[2])]]
+        dq <- w[[paste0("qalys_", cp[1])]] - w[[paste0("qalys_", cp[2])]]
+        n <- length(dc)
+        data.table(se_inc_cost = sd(dc) / sqrt(n), se_inc_qaly = sd(dq) / sqrt(n),
+                   se_inmb = sd(wtp * dq - dc) / sqrt(n))
+      }))
+      out <- cbind(out, se)
       out[, `:=`(dimension = dn, subgroup = g, n_patients = uniqueN(sub$pat_id))]
       setcolorder(out, c("dimension", "subgroup", "n_patients"))
       out

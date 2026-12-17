@@ -199,6 +199,15 @@ build_param_lists <- function() {
     list("addon_glp1",          0,    "rnorm",      0,         0,                           0,    0,    0, 0),
     list("addon_glp1_uacr",     100,  "rnorm",      100,       0,                           100,  100,  0, 0),
     list("sglt2i_uacr_reduction", 0.351, "rnorm",   0.351,     0,                           0.351, 0.351, 0, 0),
+    # Identical add-on triggers (R7): 1 = SGLT2i arm also adds a GLP-1 RA at the
+    # first HF hospitalization or CKD stage 4 (not on dialysis); 1 = GLP-1 RA arm
+    # also adds an SGLT2i at 1 year in type 2 diabetes with persistent albuminuria
+    # on GLP-1 RA: baseline UACR x (1 - GLP-1 RA UACR reduction) >= addon_glp1_uacr
+    # (FLOW participants not on SGLT2i: UACR -34% [95% CI 26-40%] at week 104,
+    # Mann et al. Nat Med 2024)
+    list("addon_glp1_events",   0,    "rnorm",      0,         0,                           0,    0,    0, 0),
+    list("addon_sglt2i_uacr",   0,    "rnorm",      0,         0,                           0,    0,    0, 0),
+    list("glp1_uacr_reduction", 0.34, "rnorm", 0.34, 0,            0.34, 0.34, 0, 0),
     # 1 = GLP-1 RA effects from FLOW in patients with type 2 diabetes (class effects
     # without diabetes): MACE 0.82, HF events 0.73, CV death 0.71 (Perkovic 2024;
     # Pratley 2024); total eGFR slope ratio 2.19/3.36 = 0.65
@@ -276,11 +285,11 @@ DRUG_SPECIFIC_INPUTS <- data.frame(
     0.86, 0.65, 0.62, 0.71, 4084, 2397,  # empagliflozin
     0.93, 0.73, 0.98, 0.56, 67, 67,  # dapagliflozin
     0.86, 0.61, 0.78, 0.70, 4000, 4000,  # canagliflozin
-    0.84, 0.66, 0.90, 0.71, 4800, 4800,  # sotagliflozin
+    0.84, 0.66, 0.90, 0.71, 5208, 5208,  # sotagliflozin
     0.82, 0.73, 0.71, 0.76, 6830, 3334,  # semaglutide
     0.87, 0.87, 0.78, 0.89, 3196, 3196,  # liraglutide
-    0.88, 0.93, 0.91, 0.85, 6690, 6690,  # dulaglutide
-    0.81, 0.67, 0.90, 0.58, 7973, 7973  # tirzepatide
+    0.88, 0.93, 0.91, 0.878, 6690, 6690,  # dulaglutide
+    0.75, 0.67, 0.72, 0.78, 7973, 7973  # tirzepatide
   ),
   lo  = c(
     0.74, 0.50, 0.49, 0.62, 2397, 2172,  # empagliflozin
@@ -289,8 +298,8 @@ DRUG_SPECIFIC_INPUTS <- data.frame(
     0.72, 0.53, 0.73, 0.46, 2400, 2400,  # sotagliflozin
     0.68, 0.58, 0.56, 0.66, 4188, 2940,  # semaglutide
     0.78, 0.73, 0.66, 0.67, 3196, 3196,  # liraglutide
-    0.79, 0.77, 0.78, 0.77, 4500, 4500,  # dulaglutide
-    0.70, 0.26, 0.50, 0.43, 4188, 4188  # tirzepatide
+    0.79, 0.77, 0.78, 0.81, 4500, 4500,  # dulaglutide
+    0.60, 0.26, 0.53, 0.58, 4188, 4188  # tirzepatide
   ),
   hi  = c(
     0.99, 0.85, 0.77, 0.81, 6500, 2637,  # empagliflozin
@@ -299,18 +308,18 @@ DRUG_SPECIFIC_INPUTS <- data.frame(
     0.99, 0.82, 1.12, 1.08, 7500, 7500,  # sotagliflozin
     0.98, 0.92, 0.89, 0.88, 8100, 3667,  # semaglutide
     0.97, 1.05, 0.93, 1.19, 9609, 9609,  # liraglutide
-    0.99, 1.12, 1.06, 0.93, 12710, 12710,  # dulaglutide
-    0.94, 1.70, 1.61, 0.80, 14040, 14040  # tirzepatide
+    0.99, 1.12, 1.06, 0.95, 12710, 12710,  # dulaglutide
+    0.93, 1.70, 0.98, 0.84, 14040, 14040  # tirzepatide
   ),
   source = c(
     "EMPA-REG OUTCOME (Zinman 2015) 3P-MACE", "EMPA-REG OUTCOME (Fitchett 2016) HHF", "EMPA-REG OUTCOME CV death", "EMPA-KIDNEY (Herrington 2023) kidney progression HR (slope ratio proxy)", "Brand acquisition cost without rebate, CMS NADAC Oct 2026 ($11.19/tablet); range = Medicare MFP to WAC", "Medicare: empagliflozin MFP $197/30 d (2026)",
     "DECLARE-TIMI 58 (Wiviott 2019) 3P-MACE", "DECLARE-TIMI 58 HHF", "DECLARE-TIMI 58 CV death", "DAPA-CKD (Heerspink 2020) composite renal HR (slope ratio proxy)", "Generic dapagliflozin acquisition cost, CMS NADAC Oct 2026 ($0.18/tablet); range up to brand NADAC", "Generic dapagliflozin (Medicare); range up to MFP $178.50/30 d",
     "CANVAS Program (Neal 2017) 3P-MACE; CREDENCE MACE HR 0.80", "CREDENCE (Perkovic 2019) HHF; CANVAS HHF HR 0.67", "CREDENCE CV death; CANVAS CV death HR 0.87", "CREDENCE (Perkovic 2019) primary composite renal HR (slope ratio proxy)", "Net price under generic competition; range = generic parity to WAC", "Medicare: no negotiated price; commercial net price assumed",
-    "SCORED (Bhatt 2021) coprimary 3P-MACE in CKD+T2D", "SCORED (Bhatt 2021) HHF; urgent HF visit or HHF HR 0.67", "SCORED CV death", "SCORED (Bhatt 2021) renal composite HR (slope ratio proxy)", "Inpefa net commercial price post-rebate; range = negotiated discount to WAC", "Medicare: no negotiated price; commercial net price assumed",
+    "SCORED (Bhatt 2021) coprimary 3P-MACE in CKD+T2D", "SCORED (Bhatt 2021) HHF; urgent HF visit or HHF HR 0.67", "SCORED CV death", "SCORED (Bhatt 2021) renal composite HR (slope ratio proxy)", "Inpefa net price $434/month (Zhang 2027, $5,208/y); range = negotiated discount to WAC", "Medicare: no negotiated price; commercial net price assumed",
     "FLOW (Perkovic 2024) 3P-MACE in T2D and CKD", "FLOW HF events (Pratley 2024)", "FLOW CV death", "FLOW (Perkovic 2024) primary composite kidney HR (slope ratio proxy)", "Semaglutide net price $6,829/y (SSR Health; ICER obesity final report 2025); range = self-pay $349/mo to 2027 list price $675/mo", "Medicare: semaglutide MFP $274/30 d (2027)",
     "LEADER (Marso 2016) 3P-MACE", "LEADER HHF", "LEADER CV death", "LEADER renal (Mann 2017) persistent doubling of serum creatinine (slope ratio proxy)", "Generic liraglutide 1.8 mg/d acquisition cost, CMS NADAC Oct 2026 ($29.19/mL); range up to brand NADAC", "Generic liraglutide (Medicare)",
-    "REWIND (Gerstein 2019) 3P-MACE (68.5% primary prevention / Stage 3)", "REWIND (Gerstein 2019) adjudicated HHF", "REWIND CV death", "REWIND renal analysis (Gerstein, Lancet 2019) composite renal outcome HR (slope ratio proxy)", "Trulicity NADAC Oct 2026 ($12,710/y) x semaglutide net-to-NADAC ratio (0.53); range up to NADAC", "Medicare: no negotiated price; commercial net price assumed",
-    "SURPASS-CVOT (Nicholls 2025) MACE vs dulaglutide 0.92 x REWIND dulaglutide vs placebo 0.88 (indirect)", "SURPASS CV meta-analysis (Sattar 2022) adjudicated HHF; SUMMIT HFpEF HR 0.62", "SURPASS CV meta-analysis (Sattar 2022) CV death", "SURPASS-4 kidney (Heerspink 2022) composite kidney HR (slope ratio proxy)", "Tirzepatide net price $7,973/y (SSR Health; ICER obesity final report 2025); range = self-pay to Mounjaro NADAC", "Medicare: no negotiated price; commercial net price assumed"
+    "REWIND (Gerstein 2019) 3P-MACE (68.5% primary prevention / Stage 3)", "REWIND (Gerstein 2019) adjudicated HHF", "REWIND CV death", "REWIND post hoc (Botros 2023) total eGFR slope -1.37 vs -1.56 mL/min/1.73 m2/y: ratio 0.878; range from the slope difference 0.19 with P < 0.001 (SE <= 0.058)", "Trulicity NADAC Oct 2026 ($12,710/y) x semaglutide net-to-NADAC ratio (0.53); range up to NADAC", "Medicare: no negotiated price; commercial net price assumed",
+    "SURPASS-CVOT indirect comparison with REWIND placebo (Sattar 2026), whole REWIND population, propensity-adjusted 3P-MACE; primary REWIND target population 0.72", "SURPASS CV meta-analysis (Sattar 2022) adjudicated HHF; SUMMIT HFpEF HR 0.62", "SURPASS-CVOT indirect comparison with REWIND placebo (Sattar 2026), whole REWIND population, propensity-adjusted CV death; primary REWIND target population 0.75", "Total eGFR slope ratios chained through REWIND: dulaglutide vs placebo 1.37/1.56 (Botros 2023) x tirzepatide vs dulaglutide 2.29/2.57 (SURPASS-CVOT, Zoungas 2026) = 0.78; range high-risk CKD 1.79/2.72 to low-to-moderate risk 2.42/2.54", "Tirzepatide net price $7,973/y (SSR Health; ICER obesity final report 2025); range = self-pay to Mounjaro NADAC", "Medicare: no negotiated price; commercial net price assumed"
   ),
   stringsAsFactors = FALSE
 )

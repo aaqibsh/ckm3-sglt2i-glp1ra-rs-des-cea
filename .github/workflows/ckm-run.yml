@@ -4,6 +4,10 @@
 # task=dsa-shards reruns only the listed DSA shards (as smaller jobs: one parameter
 # per R process) and rebuilds the results from an earlier full run (reuse_run_id):
 #   gh workflow run ckm-run.yml -f mode=production -f task=dsa-shards -f shards="[7, 8]" -f reuse_run_id=<ID>
+# task=targeted (R7) runs only the base case (a reproducibility check), the 4 agent
+# runs, the 4 structural scenarios new or changed in R7 and the 16 pathway runs,
+# into artifact ckm-results-<mode>-targeted (with outputs/tables/pathways_stage3.csv):
+#   gh workflow run ckm-run.yml -f mode=pilot -f task=targeted
 # analysis=matched runs the co-primary analysis with trial-slope-matched kidney
 # effects (base case, DSA, PSA; no scenarios) into artifact ckm-results-<mode>-matched:
 #   gh workflow run ckm-run.yml -f mode=pilot -f analysis=matched
@@ -32,11 +36,11 @@ on:
         type: choice
         options: [hr, matched]
       task:
-        description: "full = whole run; dsa-shards = rerun only the DSA shards below"
+        description: "full = whole run; dsa-shards = rerun only the DSA shards below; targeted = base case, agents, R7 scenarios and pathway runs"
         required: true
         default: full
         type: choice
-        options: [full, dsa-shards]
+        options: [full, dsa-shards, targeted]
       shards:
         description: "dsa-shards only: shards to rerun, as a list"
         required: false
@@ -60,12 +64,12 @@ env:
   CKM_MODE: ${{ inputs.mode }}
   CKM_ANALYSIS: ${{ inputs.analysis }}
   CKM_OUT: outputs
-  RESULTS_NAME: ckm-results-${{ inputs.mode }}${{ inputs.analysis == 'matched' && '-matched' || '' }}
+  RESULTS_NAME: ckm-results-${{ inputs.mode }}${{ inputs.analysis == 'matched' && '-matched' || '' }}${{ inputs.task == 'targeted' && '-targeted' || '' }}
 
 jobs:
   check:
     name: Tests and validation
-    if: ${{ inputs.task == 'full' }}
+    if: ${{ inputs.task == 'full' || inputs.task == 'targeted' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -96,24 +100,25 @@ jobs:
             outputs/logs/
           retention-days: 7
 
-  # 26 structural scenarios in 14 parts (1-2 per R process) and 4 agent runs in 2 parts
+  # 29 structural scenarios in 16 parts (1-2 per R process) and 4 agent runs in 2 parts
   scenarios:
     name: Scenarios ${{ matrix.group }} parts ${{ matrix.a }}+${{ matrix.b }} (2 processes)
     needs: check
-    if: ${{ inputs.analysis == 'hr' }}
+    if: ${{ inputs.analysis == 'hr' && inputs.task == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {group: structural, a: 1, b: 2, n: 14}
-          - {group: structural, a: 3, b: 4, n: 14}
-          - {group: structural, a: 5, b: 6, n: 14}
-          - {group: structural, a: 7, b: 8, n: 14}
-          - {group: structural, a: 9, b: 10, n: 14}
-          - {group: structural, a: 11, b: 12, n: 14}
-          - {group: structural, a: 13, b: 14, n: 14}
+          - {group: structural, a: 1, b: 2, n: 16}
+          - {group: structural, a: 3, b: 4, n: 16}
+          - {group: structural, a: 5, b: 6, n: 16}
+          - {group: structural, a: 7, b: 8, n: 16}
+          - {group: structural, a: 9, b: 10, n: 16}
+          - {group: structural, a: 11, b: 12, n: 16}
+          - {group: structural, a: 13, b: 14, n: 16}
+          - {group: structural, a: 15, b: 16, n: 16}
           - {group: agents, a: 1, b: 2, n: 2}
     steps:
       - uses: actions/checkout@v4
@@ -135,6 +140,7 @@ jobs:
   dsa:
     name: DSA shards ${{ matrix.a }}+${{ matrix.b }} (2 processes)
     needs: check
+    if: ${{ inputs.task == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     strategy:
@@ -174,6 +180,7 @@ jobs:
   psa:
     name: PSA chunks ${{ matrix.a }}+${{ matrix.b }} (2 processes)
     needs: check
+    if: ${{ inputs.task == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     strategy:
@@ -205,7 +212,7 @@ jobs:
   combine:
     name: Combine results
     needs: [check, base, scenarios, dsa, psa]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.base.result == 'success' }}
+    if: ${{ !cancelled() && inputs.task == 'full' && needs.check.result == 'success' && needs.base.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -221,6 +228,61 @@ jobs:
           Rscript scripts/price_scenarios.R
       - name: Show results on the run page
         run: cat outputs/RESULTS_SUMMARY.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.RESULTS_NAME }}
+          path: outputs/
+          retention-days: 90
+
+  # ---- task = targeted (R7): agents, R7 scenarios and pathway runs ----
+  targeted_scen:
+    name: Targeted ${{ matrix.group }} parts ${{ matrix.a }}+${{ matrix.b }} (2 processes)
+    needs: check
+    if: ${{ inputs.analysis == 'hr' && inputs.task == 'targeted' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {group: agents, a: 1, b: 2, n: 2}
+          - {group: r7, a: 1, b: 2, n: 2}
+          - {group: pathways, a: 1, b: 2, n: 8}
+          - {group: pathways, a: 3, b: 4, n: 8}
+          - {group: pathways, a: 5, b: 6, n: 8}
+          - {group: pathways, a: 7, b: 8, n: 8}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ckm
+      - name: Scenarios
+        run: >
+          bash ci/run_parallel.sh
+          scenarios_${{ matrix.group }}_part${{ matrix.a }} "Rscript analysis/run_scenarios.R 3 ${{ matrix.group }} ${{ matrix.a }} ${{ matrix.n }}"
+          scenarios_${{ matrix.group }}_part${{ matrix.b }} "Rscript analysis/run_scenarios.R 3 ${{ matrix.group }} ${{ matrix.b }} ${{ matrix.n }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: targeted-${{ matrix.group }}-${{ matrix.a }}-${{ matrix.b }}
+          path: |
+            outputs/tables/
+            outputs/logs/
+          retention-days: 7
+
+  combine_targeted:
+    name: Collect targeted results and pathway decomposition
+    needs: [check, base, targeted_scen]
+    if: ${{ !cancelled() && inputs.task == 'targeted' && needs.base.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-ckm
+      - uses: actions/download-artifact@v4
+        with:
+          path: outputs
+          merge-multiple: true
+      - name: Pathway decomposition
+        run: Rscript scripts/pathway_decomposition.R | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.RESULTS_NAME }}

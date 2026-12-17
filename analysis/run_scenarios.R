@@ -3,7 +3,7 @@
 # CKM-HEOR: Scenario analyses (deterministic)
 # =============================================================================
 # Usage:  Rscript analysis/run_scenarios.R <stage> <group> [part] [n_parts]
-#           group = structural | agents | all (default all)
+#           group = structural | agents | r7 | pathways | all (default all)
 #           part/n_parts split a group's scenarios across parallel processes
 #         CKM_MODE=production Rscript analysis/run_scenarios.R 3 structural 1 2
 # Sizes:  pilot 200 patients | production 20,000 (same patients and seed as base case)
@@ -26,6 +26,9 @@
 #   - Add-on in both directions: SGLT2i at first HF hospitalization or CKD stage 4
 #     in the SoC and GLP-1 RA arms; GLP-1 RA at 1 year in the SGLT2i arm with type 2
 #     diabetes and persistent albuminuria (UACR >= 100 mg/g on SGLT2i)
+#   - Add-on with identical triggers in all arms (each active arm adds the other
+#     class at 1 year for persistent albuminuria or at the first HF hospitalization
+#     or CKD stage 4; SoC adds an SGLT2i at those events), and each trigger alone
 #   - SGLT2i continued after kidney failure; both classes stopped at dialysis start
 #   - Dialysis starting at eGFR 10 (USRDS mean eGFR at dialysis start 9.9); age-
 #     dependent decision not to start dialysis (Wong 2016), conservative care
@@ -39,7 +42,10 @@
 #   - Weight-related utility gain on treatment
 #   - Optimized standard of care; PREVENT age capped at 79; PREVENT HbA1c model
 #     (R2 base case) instead of the full model
-#   - Combined conservative scenario (assumptions against SGLT2i together)
+#   - Combined conservative scenario (assumptions against SGLT2i together; add-on
+#     with identical triggers)
+# Groups: structural (29), agents (4 runs), r7 (the 4 structural scenarios new or
+#   changed in R7), pathways (16 runs for the pathway decomposition).
 # Agent scenarios: the 8 agents (DRUG_SPECIFIC_INPUTS) in 4 runs. Arms are
 #   simulated independently with common random numbers, so each run gives two
 #   agents vs SoC and all 16 head-to-head pairs follow from the per-arm results
@@ -67,7 +73,7 @@ stages  <- stages_from_args()
 group   <- if (length(args) >= 2) args[2] else "all"
 part    <- if (length(args) >= 3) as.integer(args[3]) else 1L
 n_parts <- if (length(args) >= 4) as.integer(args[4]) else 1L
-stopifnot(group %in% c("structural", "agents", "all"), part >= 1, part <= n_parts)
+stopifnot(group %in% c("structural", "agents", "r7", "pathways", "all"), part >= 1, part <= n_parts)
 n_pat <- RUN_SIZES$scen_patients
 
 pv <- function(nm) l_params$base_value[[match(nm, unlist(l_params$parameter_name))]]
@@ -91,6 +97,10 @@ no_ascvd <- list(hr_sglt2i_mace = 0.94, hr_sglt2i_hf = 0.63, hr_sglt2i_cv_death 
 # BMI 31.3 (CREDENCE) = about 0.29 BMI units
 weight_util <- list(util_gain_glp1 = 0.009, util_gain_sglt2i = 0.002)
 addon <- list(addon_sglt2i = 1, addon_glp1 = 1)
+# Identical triggers (R7): each active arm adds the other class at 1 year for
+# persistent albuminuria with type 2 diabetes, or at the first HF hospitalization
+# or CKD stage 4; SoC adds an SGLT2i at those events
+addon_same <- list(addon_sglt2i = 1, addon_glp1 = 1, addon_glp1_events = 1, addon_sglt2i_uacr = 1)
 
 structural <- list(
   "Discount rate 0%"     = set_param_values(l_params, list(drc = 0, drq = 0)),
@@ -106,6 +116,9 @@ structural <- list(
   "Trial-slope-matched kidney effects" = set_kidney_matched(l_params),
   "R2 kidney calibration (one decline rate)" = set_param_values(l_params, kidney_r2),
   "Add-on therapy in both directions" = set_param_values(l_params, addon),
+  "Add-on with identical triggers in all arms" = set_param_values(l_params, addon_same),
+  "Add-on at 1 year for persistent albuminuria only" = set_param_values(l_params, list(addon_glp1 = 1, addon_sglt2i_uacr = 1)),
+  "Add-on at HF hospitalization or CKD stage 4 only" = set_param_values(l_params, list(addon_sglt2i = 1, addon_glp1_events = 1)),
   "SGLT2i continued after kidney failure" = set_param_values(l_params, list(stop_sglt2i_at_kf = 0)),
   "SGLT2i and GLP-1 RA stopped at dialysis" = set_param_values(l_params, list(stop_glp1_at_kf = 1)),
   "Dialysis starting at eGFR 10" = set_param_values(l_params, list(dialysis_egfr = 10)),
@@ -118,7 +131,7 @@ structural <- list(
   "Optimized standard of care" = set_param_values(l_params, list(soc_optimized = 1)),
   "PREVENT age capped at 79 years" = set_param_values(l_params, list(prevent_age_cap = 79)),
   "PREVENT HbA1c model (without UACR)" = set_param_values(l_params, list(prevent_full = 0)),
-  "Combined conservative" = set_param_values(l_params, c(addon, list(bg_mort_mult = 0.7, hf_hosp_frac = 0.5),
+  "Combined conservative" = set_param_values(l_params, c(addon_same, list(bg_mort_mult = 0.7, hf_hosp_frac = 0.5),
                                                          no_ascvd, flow, weight_util))
 )
 
@@ -128,7 +141,25 @@ agent_pairs <- list(c("empagliflozin", "semaglutide"), c("dapagliflozin", "lirag
 agents <- setNames(lapply(agent_pairs, function(p) build_drug_specific_params(p[1], p[2])),
                    vapply(agent_pairs, function(p) sprintf("Agents: %s; %s", capitalize(p[1]), p[2]), ""))
 
-scenarios <- switch(group, structural = structural, agents = agents, all = c(structural, agents))
+# Pathway decomposition (R7): the 4 treatment-effect pathways switched off in
+# both classes at once; all 16 on/off combinations (all on = base case inputs, a
+# reproducibility check at production size). Shapley values:
+# scripts/pathway_decomposition.R
+pathway_params <- list(MACE = c("hr_sglt2i_mace", "hr_glp1_mace"), `HF hospitalization` = c("hr_sglt2i_hf", "hr_glp1_hf"),
+                       `CV death` = c("hr_sglt2i_cv_death", "hr_glp1_cv_death"),
+                       Kidney = c("sglt2i_egfr_slope_ratio", "glp1_egfr_slope_ratio"))
+pathway_sets <- unlist(lapply(0:4, function(k) combn(names(pathway_params), k, simplify = FALSE)), recursive = FALSE)
+pathways <- setNames(lapply(pathway_sets, function(on) {
+  off <- unlist(pathway_params[setdiff(names(pathway_params), on)])
+  set_param_values(l_params, setNames(as.list(rep(1, length(off))), off))
+}), vapply(pathway_sets, function(on) paste0("Pathways on: ", if (length(on)) paste(on, collapse = ", ") else "none"), ""))
+
+# R7 targeted run: the scenarios new or changed in R7
+r7_names <- c("Add-on with identical triggers in all arms", "Add-on at 1 year for persistent albuminuria only",
+              "Add-on at HF hospitalization or CKD stage 4 only", "Combined conservative")
+scenarios <- switch(group, structural = structural, agents = agents, pathways = pathways,
+                    r7 = structural[r7_names], all = c(structural, agents))
+if (is.null(scenarios)) stop("Unknown group: ", group)
 idx <- seq_along(scenarios)
 scenarios <- scenarios[idx %% n_parts == (part - 1) %% n_parts]
 suffix <- if (group == "all") "" else paste0("_", group, if (n_parts > 1) paste0("_part", part) else "")

@@ -56,7 +56,8 @@ PARAM_LABELS <- c(
   soc_optimized = "Optimized standard of care", egfr_mult_3b = "eGFR decline multiplier, eGFR 30-44",
   egfr_mult_4 = "eGFR decline multiplier, eGFR <30", stop_glp1_at_kf = "GLP-1 RA stopped at kidney failure",
   addon_glp1 = "Add-on GLP-1 RA in SGLT2i arm", addon_glp1_uacr = "UACR threshold for add-on GLP-1 RA",
-  sglt2i_uacr_reduction = "SGLT2i UACR reduction", glp1_flow_dm = "GLP-1 RA FLOW effects in diabetes",
+  sglt2i_uacr_reduction = "SGLT2i UACR reduction", addon_glp1_events = "Add-on GLP-1 RA in SGLT2i arm at HF hospitalization or CKD 4",
+  addon_sglt2i_uacr = "Add-on SGLT2i in GLP-1 RA arm for persistent albuminuria", glp1_uacr_reduction = "GLP-1 RA UACR reduction", glp1_flow_dm = "GLP-1 RA FLOW effects in diabetes",
   dialysis_egfr = "eGFR at dialysis start", dialysis_forgo = "Age-dependent decision not to start dialysis",
   prevent_full = "PREVENT full model (UACR, HbA1c)",
   psa_hr_rho = "Correlation of class log HRs in PSA"

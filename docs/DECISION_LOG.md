@@ -2,6 +2,31 @@
 
 > Tracks all architectural and clinical decisions with rationale and alternatives considered.
 
+## Current entries
+
+Entries are dated records and are not rewritten; a later entry on the same topic wins. New
+decisions are appended with the next D-number, and this index is updated with them.
+
+| Topic | Current | Earlier entries it replaces or updates |
+|:--|:--|:--|
+| Engine, comparison, arms, outcomes | D-001, D-002, D-004, D-005 | — |
+| Population and stages | D-022, D-025, D-028 (Stage 3 only) | D-003 (three stage analyses) |
+| Perspective, horizon, discounting | D-006 (its societal sensitivity analysis was never built), D-030 (horizon and discount scenarios) | — |
+| Seeds, `df_pop` scope | D-007, D-008 | — |
+| Events and hazards | D-010, D-013, D-019 | D-009 |
+| PREVENT | D-011, D-012, D-037 (full model in the base case) | — |
+| Kidney progression | D-038 (calibration), D-015 with D-042 (slope ratios; co-primary matched analysis) | D-014 calibration values |
+| Waning, biomarkers | D-017, D-018 | — |
+| Costs and utilities | D-039 (sources, 2025 USD), D-016 (kidney-failure cost replaces CKD 4 cost) | values in D-016 |
+| Drug prices | D-029, D-034, D-040, D-046 (sotagliflozin) | Medicare-price scenario in D-030 |
+| Production configuration | D-028 | D-023, sizes in D-026 |
+| DSA, PSA, CEAC, frontier | D-020 (method; now 53 parameters), D-024, D-043 | — |
+| Pathway decomposition | D-048 | — |
+| Scenarios | D-041 (structural scenarios), D-047 (3 add-on scenarios, combined conservative; 29 in all), D-035, D-036 | lists in D-030 |
+| Agents | D-021, D-026, D-032, D-044 (tirzepatide), D-045 (dulaglutide kidney) | D-033 (dulaglutide kidney) |
+| Corrected class HRs | D-027 | — |
+| Patient-level outputs, validation | D-031, D-049 (phenotype subgroups, subgroup SE) | — |
+
 ---
 
 ## D-001: Model Engine — WARDEN DES
@@ -338,3 +363,48 @@ Changed: (1) share of incident HF hospitalized 0.7 → 0.5: 52.8% of incident HF
 **Date**: 2026-11-15  
 **Decision**: Besides the three pairwise comparisons, every analysis reports the efficient frontier (`efficient_frontier()` in R/09_results.R; `outputs/tables/frontier_stage3.csv`): strongly dominated, then extendedly dominated strategies removed; frontier ICERs vs the next less costly frontier strategy. R3 results: base case GLP-1 RA dominated; combined conservative SGLT2i extendedly dominated (frontier GLP-1 RA vs SoC $56,700/QALY); trial-slope-matched GLP-1 RA extendedly dominated (frontier SGLT2i vs SoC $45,300/QALY); all other scenarios simple dominance of GLP-1 RA. Pairwise verdicts vs SoC are kept and described as applying where the other class is not an option.  
 **Why**: reviewer C5 (R4): the combined-scenario ranking was reported without the extended-dominance check; CHEERS expects a full incremental analysis for three strategies.
+
+---
+
+## D-044: Tirzepatide Agent Inputs From the SURPASS-CVOT Indirect Comparison (R7)
+**Date**: 2026-12-17  
+**Decision**: Tirzepatide vs placebo, from the SURPASS-CVOT indirect comparison with the REWIND placebo arm (Sattar et al. Diabetes Care 2026;49(10):1771-1778, PMID 41940793), whole REWIND population, propensity-adjusted: 3P-MACE 0.75 (0.60-0.93), CV death 0.72 (0.53-0.98). The prespecified primary analysis (REWIND target population) gave 0.72 and 0.75; the whole-population analysis is used because two-thirds of REWIND had no prior CVD (closer to Stage 3) and it is more precise. HF hospitalization stays 0.67 (0.26-1.70, Sattar 2022 meta-analysis), consistent with Sattar 2026's CV death or HF composite (0.66-0.70); no HF-only estimate exists. Kidney: total eGFR slope ratios chained through REWIND, dulaglutide vs placebo 1.37/1.56 = 0.878 (Botros 2023, PMID 37343574) × tirzepatide vs dulaglutide 2.29/2.57 = 0.891 (SURPASS-CVOT, Zoungas et al. Lancet 2026, PMID 42114520) = 0.78; range 0.58 (high-risk CKD slopes 1.79/2.72) to 0.84 (low-to-moderate risk 2.42/2.54). Replaces MACE 0.81 (indirect via Nicholls 2025), CV death 0.90 (Sattar 2022) and kidney 0.58 (SURPASS-4 vs insulin glargine, an albuminuria-driven composite).  
+**Alternatives**: the prespecified primary analysis (less precise, a population further from Stage 3); the eGFR-based composite as a bound (it chains to 0.675, a larger benefit than the slope chain, so the high-risk CKD slope ratio is the lower bound instead).  
+**Why**: SD's R7 letter (item 1) promised the SURPASS-CVOT update. Only the sotagliflozin/tirzepatide agent run depends on these values.
+
+---
+
+## D-045: Dulaglutide Kidney Input as the REWIND Slope Ratio (R7)
+**Date**: 2026-12-17  
+**Decision**: Dulaglutide kidney slope ratio 0.85 (REWIND composite renal outcome, driven by new macroalbuminuria; D-033) → 0.878, the total eGFR slope ratio −1.37/−1.56 mL/min/1.73 m²/year (Botros et al. Diabetes Care 2023;46:1524-1530). Range 0.81-0.95: the slope difference 0.19 has P < 0.001, so its SE is at most 0.19/3.29 = 0.058 and the 95% CI at least as narrow as 0.08-0.30; ratio = 1 − difference/1.56. The full text with the published CI could not be reached (publisher bot check, 17 Dec 2026), so this conservative bound is used.  
+**Why**: consistency with the tirzepatide input, which is chained through the same REWIND slopes (D-044); albuminuria-driven composites overstate kidney-function effects. Only the canagliflozin/dulaglutide run depends on it.
+
+---
+
+## D-046: Sotagliflozin Net Price (R7)
+**Date**: 2026-12-17  
+**Decision**: Sotagliflozin $4,800 → $5,208 per year ($434 per month net, Zhang et al. 2027, PMID 42815751), commercial and Medicare (no negotiated Medicare price); range $2,400-$7,500 kept.  
+**Why**: SD's R7 letter (item 2): a published net price replaces the assumption.
+
+---
+
+## D-047: Add-on Scenarios With Identical Triggers (R7)
+**Date**: 2026-12-17  
+**Decision**: Three structural scenarios (29 in all; 28 besides the trial-slope-matched analysis): (a) identical triggers in all arms — each active arm adds the other class at the first of 1 year with type 2 diabetes and persistent albuminuria on the first drug (baseline UACR × (1 − reduction) ≥ 100 mg/g; SGLT2i 35.1%, DAPA-CKD; GLP-1 RA 34%, FLOW participants not on SGLT2i, Mann et al. Nat Med 2024, PMID 38914124), the first HF hospitalization, or CKD stage 4; SoC adds an SGLT2i at HF hospitalization or CKD stage 4; (b) the 1-year albuminuria trigger only, SoC without add-on; (c) the HF hospitalization or CKD stage 4 trigger only, SoC adding an SGLT2i as in (a) (owner, 17 Dec), so (a) vs (c) isolates the albuminuria trigger. A GLP-1 RA added without diabetes gets class effects and the non-diabetes price; it is not started on dialysis; an SGLT2i is not started at kidney failure. Combined conservative now uses add-on (a) (owner, 17 Dec); the one-way add-on scenario (D-041) stays. New parameters `addon_glp1_events`, `addon_sglt2i_uacr`, `glp1_uacr_reduction`, off by default and outside DSA/PSA, so base case, DSA and PSA are unchanged (checked: pilot base case and 27 unchanged scenarios identical to the byte with the old code). Workflow: 29 structural scenarios in 16 parts; `task=targeted` runs base case, agents, the 4 new or changed scenarios (`run_scenarios.R 3 r7`) and the pathway runs.  
+**Why**: SD's R7 letter (item 5) and Limitation 2 (add-on triggers differed between arms).
+
+---
+
+## D-048: Pathway Decomposition by Shapley Values (R7)
+**Date**: 2026-12-17  
+**Decision**: The base-case increments (costs, QALYs, INMB; analysis 1, HR-derived) are split over the 4 treatment-effect pathways (MACE, HF hospitalization, CV death, kidney slope), each switched off in both classes at once, by Shapley values over all 16 on/off combinations (`run_scenarios.R 3 pathways`, `scripts/pathway_decomposition.R`, `outputs/tables/pathways_stage3.csv`); the all-off run gives the drug cost with no treatment effect as its own row. The decomposition is exact (sum = total) and order-free. The model has no other treatment effects (risk factors drift equally in all arms; utility gain is a scenario only), so the 4 pathways are complete. The all-on run reproduces the base case; the runs with kidney or CV-death effects off reproduce the stored scenarios (checked in the pilot).  
+**Alternatives**: one-at-a-time removal (depends on order, does not sum to the total).  
+**Why**: SD's R7 letter (item 4).
+
+---
+
+## D-049: Phenotype Subgroups With Monte Carlo SE (R7)
+**Date**: 2026-12-17  
+**Decision**: New subgroup dimension "Phenotype" in `subgroup_table()`: type 2 diabetes without CKD (metabolic-predominant; CKD = eGFR < 60 or UACR ≥ 30; 680 of 20,000), CKD without diabetes (5,745), both (13,315), neither (260). Every subgroup row now carries Monte Carlo SEs from per-patient paired differences (SD/√n), as in the base-case Monte Carlo error. Computed from the stored base case without a rerun (existing rows reproduced to 1e-9).  
+**Alternatives**: a separately simulated metabolic-predominant cohort (more time; not chosen by the owner).  
+**Why**: SD's R7 letter (item 3).

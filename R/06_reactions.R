@@ -2,7 +2,7 @@
 # File: 06_reactions.R
 # Purpose: WARDEN event reaction logic — defines evt_react_list
 # Author: CKM-HEOR Team
-# Date: 2026-11-09 (revised — kidney state helpers, dialysis start, two-way add-on)
+# Date: 2026-12-17 (revised — identical add-on triggers in both directions, R7)
 # =============================================================================
 # Every change to the patient's state (ageing, biomarker drift, eGFR decline,
 # prior events, CKD stage, treatment effect) goes through two helpers:
@@ -120,32 +120,50 @@ start_kidney_replacement <- function(e) {
   invisible(TRUE)
 }
 
-#' Start an add-on drug (addon_sglt2i, addon_glp1 scenarios)
+#' Start an add-on drug (add-on scenarios)
 #'
-#' @description SGLT2i in the SoC or GLP-1 RA arm at the first HF hospitalization
-#'   or CKD stage 4 (guideline class 1 indications). GLP-1 RA in the SGLT2i arm at
-#'   1 year in type 2 diabetes with persistent albuminuria on SGLT2i (baseline UACR
-#'   lowered by sglt2i_uacr_reduction still >= addon_glp1_uacr), while on SGLT2i and
-#'   not on dialysis. The add-on's effects multiply those of the arm's own drug; its
-#'   cost follows the current payer; it stops at its class discontinuation rate
-#'   (effect lost at once) or at dialysis start. Callers refresh kidney and hazards.
+#' @description Two triggers. "event" (first HF hospitalization or CKD stage 4,
+#'   guideline class 1 indications): the SoC and GLP-1 RA arms start an SGLT2i
+#'   (addon_sglt2i) unless at kidney failure; the SGLT2i arm starts a GLP-1 RA
+#'   (addon_glp1_events) unless on dialysis. "uacr" (1 year, type 2 diabetes with
+#'   persistent albuminuria on the arm's own drug, not on dialysis): the SGLT2i arm
+#'   starts a GLP-1 RA when baseline UACR x (1 - sglt2i_uacr_reduction) >=
+#'   addon_glp1_uacr (addon_glp1); the GLP-1 RA arm starts an SGLT2i when baseline
+#'   UACR x (1 - glp1_uacr_reduction) >= addon_glp1_uacr, unless at kidney failure
+#'   (addon_sglt2i_uacr). One add-on per patient. The add-on's effects multiply
+#'   those of the arm's own drug (FLOW effects for a GLP-1 RA only with type 2
+#'   diabetes when glp1_flow_dm = 1); its cost follows the current payer (GLP-1 RA
+#'   commercial price with the diabetes price ratio only with diabetes); it stops at
+#'   its class discontinuation rate (effect lost at once) or at dialysis start.
+#'   Callers refresh kidney and hazards.
 #' @param e The patient-arm environment
-#' @param type "sglt2i" or "glp1"
-maybe_start_addon <- function(e, type = "sglt2i") {
+#' @param trigger "event" or "uacr"
+#' @return TRUE if an add-on started
+maybe_start_addon <- function(e, trigger = "event") {
   g <- function(x) get(x, envir = e)   # parameters may live in a parent environment
   if (g("addon_on") == 1) return(invisible(FALSE))
+  arm <- g("arm")
+  type <- if (arm == "sglt2i") "glp1" else "sglt2i"
+  persistent_uacr <- function(reduction) g("pt_dm") == 1 && g("fl_on_treatment") == 1 &&
+    g("fl_dialysis") != 1 && g("pt_uacr") * (1 - reduction) >= g("addon_glp1_uacr")
+  ok <- if (trigger == "event") {
+    if (type == "sglt2i") g("addon_sglt2i") == 1 && g("ckd_stage") < 5 else
+      g("addon_glp1_events") == 1 && g("fl_dialysis") != 1
+  } else if (arm == "sglt2i") {
+    g("addon_glp1") == 1 && persistent_uacr(g("sglt2i_uacr_reduction"))
+  } else if (arm == "glp1ra") {
+    g("addon_sglt2i_uacr") == 1 && g("ckd_stage") < 5 && persistent_uacr(g("glp1_uacr_reduction"))
+  } else FALSE
+  if (!isTRUE(ok)) return(invisible(FALSE))
   if (type == "sglt2i") {
-    if (g("addon_sglt2i") != 1 || g("arm") == "sglt2i" || g("ckd_stage") >= 5) return(invisible(FALSE))
     hrs  <- c(g("hr_sglt2i_mace"), g("hr_sglt2i_hf"), g("hr_sglt2i_cv_death"), g("sglt2i_egfr_slope_ratio"))
     pr   <- c(g("cost_sglt2i"), g("cost_sglt2i_mcr"))
     rate <- g("rate_disc_sglt2i")
   } else {
-    if (g("addon_glp1") != 1 || g("arm") != "sglt2i" || g("pt_dm") != 1 || g("fl_on_treatment") != 1 ||
-        g("fl_dialysis") == 1 ||
-        g("pt_uacr") * (1 - g("sglt2i_uacr_reduction")) < g("addon_glp1_uacr")) return(invisible(FALSE))
-    hrs  <- if (g("glp1_flow_dm") == 1) c(g("hr_flow_mace"), g("hr_flow_hf"), g("hr_flow_cv_death"), g("flow_egfr_slope_ratio")) else
+    hrs  <- if (g("glp1_flow_dm") == 1 && g("pt_dm") == 1)
+      c(g("hr_flow_mace"), g("hr_flow_hf"), g("hr_flow_cv_death"), g("flow_egfr_slope_ratio")) else
       c(g("hr_glp1_mace"), g("hr_glp1_hf"), g("hr_glp1_cv_death"), g("glp1_egfr_slope_ratio"))
-    pr   <- c(g("cost_glp1ra") * g("glp1_dm_price_ratio"), g("cost_glp1ra_mcr"))
+    pr   <- c(g("cost_glp1ra") * (if (g("pt_dm") == 1) g("glp1_dm_price_ratio") else 1), g("cost_glp1ra_mcr"))
     rate <- g("rate_disc_glp1")
   }
   e$addon_on    <- 1
@@ -262,8 +280,8 @@ build_reactions <- function() {
 
         rr_state[["hf_hosp"]] <- rr_recur_hf^n_hf
 
-        # Add-on SGLT2i at the first HF hospitalization (scenario)
-        if (maybe_start_addon(environment(), "sglt2i")) refresh_kidney(environment())
+        # Add-on at the first HF hospitalization (scenarios)
+        if (maybe_start_addon(environment(), "event")) refresh_kidney(environment())
 
         if (n_hf < max_hf) {
           refresh_hazards(environment(), redraw = "hf_hosp")
@@ -289,8 +307,8 @@ build_reactions <- function() {
 
         if (ckd_stage >= 5) fl_eskd <- 1
 
-        # Add-on SGLT2i at CKD stage 4 (scenario)
-        if (ckd_stage == 4) maybe_start_addon(environment(), "sglt2i")
+        # Add-on at CKD stage 4 (scenarios)
+        if (ckd_stage == 4) maybe_start_addon(environment(), "event")
 
         # Kidney failure: dialysis starts now unless it starts at a lower eGFR
         # (dialysis_egfr scenario; refresh_kidney() then schedules it)
@@ -452,8 +470,8 @@ build_reactions <- function() {
         # Background cost rises by cost_bg_age_coef per year of age above 50
         c_default <- c_default + cost_bg_age_coef * min(1, max(0, pt_age - 50))
 
-        # Add-on GLP-1 RA in the SGLT2i arm at 1 year (scenario)
-        if (abs(curtime - 1) < 1e-9 && maybe_start_addon(environment(), "glp1")) refresh_kidney(environment())
+        # Add-on for persistent albuminuria at 1 year (scenarios)
+        if (abs(curtime - 1) < 1e-9 && maybe_start_addon(environment(), "uacr")) refresh_kidney(environment())
 
         refresh_hazards(environment())
 

@@ -87,7 +87,15 @@ check("scenario switches off in the base case", pv[["addon_sglt2i"]] == 0 && pv[
         pv[["kidney_effect_restrict"]] == 0 && pv[["hf_hosp_frac"]] == 1 && pv[["soc_optimized"]] == 0 &&
         pv[["util_gain_glp1"]] == 0 && pv[["prevent_age_cap"]] == 999 && pv[["addon_glp1"]] == 0 &&
         pv[["stop_glp1_at_kf"]] == 0 && pv[["glp1_flow_dm"]] == 0 && pv[["dialysis_egfr"]] == 15 &&
-        pv[["dialysis_forgo"]] == 0)
+        pv[["dialysis_forgo"]] == 0 && pv[["addon_glp1_events"]] == 0 && pv[["addon_sglt2i_uacr"]] == 0)
+check("GLP-1 RA UACR reduction from FLOW without SGLT2i (Mann 2024)", pv[["glp1_uacr_reduction"]] == 0.34)
+di <- function(drug, input) DRUG_SPECIFIC_INPUTS[DRUG_SPECIFIC_INPUTS$drug == drug & DRUG_SPECIFIC_INPUTS$input == input, ]
+check("R7 agent inputs: tirzepatide (Sattar 2026; slope chain), dulaglutide slope, sotagliflozin price",
+      di("tirzepatide", "mace")$est == 0.75 && di("tirzepatide", "cv_death")$est == 0.72 &&
+        di("tirzepatide", "hf")$est == 0.67 && di("tirzepatide", "egfr_slope_ratio")$est == 0.78 &&
+        abs(1.37 / 1.56 * 2.29 / 2.57 - 0.78) < 0.005 && abs(1.37 / 1.56 * 1.79 / 2.72 - 0.58) < 0.005 &&
+        abs(1.37 / 1.56 * 2.42 / 2.54 - 0.84) < 0.005 && di("dulaglutide", "egfr_slope_ratio")$est == 0.878 &&
+        di("sotagliflozin", "cost")$est == 434 * 12 && di("sotagliflozin", "cost_mcr")$est == 434 * 12)
 check("PREVENT full model in the base case", pv[["prevent_full"]] == 1)
 
 cat("--- Correlated PSA draws ---\n")
@@ -102,6 +110,39 @@ check("correlated log HRs keep their means and SDs",
 check("correlated log HRs have the target correlation", abs(cor(draws)[1, 2] - 0.5) < 0.03)
 check("add-on multipliers", identical(unname(addon_multipliers(1, 0.9, 0.7, 0.85)), c(0.9, 0.9, 0.7, 0.85)) &&
         all(addon_multipliers(0, 0.9, 0.7, 0.85) == 1))
+
+cat("--- Add-on triggers ---\n")
+source("R/06_reactions.R")
+modify_event <- function(...) invisible(NULL)   # stub: no WARDEN event list here
+addon_env <- function(arm, ...) {
+  e <- list2env(as.list(pv)); parent.env(e) <- globalenv()
+  defaults <- list(arm = arm, addon_on = 0, pt_dm = 1, fl_on_treatment = 1, fl_dialysis = 0, ckd_stage = 3,
+                   pt_uacr = 200, pt_egfr = 50, fl_mcr = 0, curtime = 1, cur_evtlist = NULL, i = 1,
+                   rate_disc_sglt2i = 0.1, rate_disc_glp1 = 0.1)
+  for (nm in names(defaults)) assign(nm, defaults[[nm]], envir = e)
+  for (nm in names(list(...))) assign(nm, list(...)[[nm]], envir = e)
+  e
+}
+check("no add-on in the base case (any arm, any trigger)",
+      !any(vapply(c("soc", "sglt2i", "glp1ra"), function(a) maybe_start_addon(addon_env(a), "event") ||
+                    maybe_start_addon(addon_env(a), "uacr"), logical(1))))
+e <- addon_env("sglt2i", addon_glp1_events = 1, pt_dm = 0)
+check("SGLT2i arm: GLP-1 RA at an event without diabetes, class HRs, non-diabetes price",
+      maybe_start_addon(e, "event") && e$addon_type == "glp1" && e$c_addon == pv[["cost_glp1ra"]] &&
+        e$addon_mult[["mi"]] == pv[["hr_glp1_mace"]])
+check("SGLT2i arm: no GLP-1 RA at an event on dialysis",
+      !maybe_start_addon(addon_env("sglt2i", addon_glp1_events = 1, fl_dialysis = 1), "event"))
+check("GLP-1 RA arm: SGLT2i for persistent albuminuria (160 x 0.66 >= 100), not below (150 x 0.66 < 100)",
+      maybe_start_addon(addon_env("glp1ra", addon_sglt2i_uacr = 1, pt_uacr = 160), "uacr") &&
+        !maybe_start_addon(addon_env("glp1ra", addon_sglt2i_uacr = 1, pt_uacr = 150), "uacr") &&
+        !maybe_start_addon(addon_env("glp1ra", addon_sglt2i_uacr = 1, pt_uacr = 160, pt_dm = 0), "uacr") &&
+        !maybe_start_addon(addon_env("glp1ra", addon_sglt2i_uacr = 1, pt_uacr = 160, ckd_stage = 5), "uacr"))
+check("SoC adds only at events; SGLT2i albuminuria rule unchanged (155 x 0.649 >= 100 > 154 x 0.649)",
+      !maybe_start_addon(addon_env("soc", addon_sglt2i = 1, addon_sglt2i_uacr = 1, addon_glp1 = 1), "uacr") &&
+        maybe_start_addon(addon_env("soc", addon_sglt2i = 1), "event") &&
+        maybe_start_addon(addon_env("sglt2i", addon_glp1 = 1, pt_uacr = 155), "uacr") &&
+        !maybe_start_addon(addon_env("sglt2i", addon_glp1 = 1, pt_uacr = 154), "uacr"))
+rm(modify_event)
 
 cat("--- Patient-level helpers ---\n")
 source("R/11_patient_outputs.R")

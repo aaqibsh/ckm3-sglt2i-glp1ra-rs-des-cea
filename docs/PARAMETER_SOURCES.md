@@ -70,6 +70,9 @@ Generated from `build_param_lists()` and `DRUG_SPECIFIC_INPUTS` in `R/01_paramet
 | `addon_glp1` | Add-on GLP-1 RA in SGLT2i arm | 0 | Fixed | 0 – 0 | Scenario | Scenario: GLP-1 RA added at 1 year in the SGLT2i arm with type 2 diabetes and persistent albuminuria (2026 guideline) |
 | `addon_glp1_uacr` | UACR threshold for add-on GLP-1 RA | 100 | Fixed | 100 – 100 | Scenario | 2026 guideline: UACR >= 100 mg/g on first-line therapy is an indication for GLP-1 RA in type 2 diabetes |
 | `sglt2i_uacr_reduction` | SGLT2i UACR reduction | 0.351 | Fixed | 0.351 – 0.351 | Scenario | DAPA-CKD: UACR -35.1% with type 2 diabetes (Jongs et al. Lancet Diabetes Endocrinol 2021) |
+| `addon_glp1_events` | Add-on GLP-1 RA in SGLT2i arm at HF hospitalization or CKD 4 | 0 | Fixed | 0 – 0 | Scenario | Scenario: GLP-1 RA added in the SGLT2i arm at the first HF hospitalization or CKD stage 4 (identical triggers, R7) |
+| `addon_sglt2i_uacr` | Add-on SGLT2i in GLP-1 RA arm for persistent albuminuria | 0 | Fixed | 0 – 0 | Scenario | Scenario: SGLT2i added at 1 year in the GLP-1 RA arm with type 2 diabetes and persistent albuminuria (identical triggers, R7) |
+| `glp1_uacr_reduction` | GLP-1 RA UACR reduction | 0.34 | Fixed | 0.34 – 0.34 | Scenario | FLOW participants not on SGLT2i: UACR -34% (95% CI 26-40%) at week 104 (Mann et al. Nat Med 2024) |
 | `glp1_flow_dm` | GLP-1 RA FLOW effects in diabetes | 0 | Fixed | 0 – 0 | Scenario | Scenario: GLP-1 RA effects from FLOW in patients with type 2 diabetes |
 | `hr_flow_mace` | hr_flow_mace | 0.82 | Fixed | 0.82 – 0.82 | Scenario | FLOW (Perkovic 2024): MACE HR 0.82 (0.68-0.98) |
 | `hr_flow_hf` | hr_flow_hf | 0.73 | Fixed | 0.73 – 0.73 | Scenario | FLOW (Pratley 2024): HF events HR 0.73 (0.58-0.92) |
