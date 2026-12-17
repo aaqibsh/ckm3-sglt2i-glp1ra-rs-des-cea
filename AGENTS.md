@@ -1,9 +1,9 @@
 # AGENTS.md — CKM-HEOR Project
 
 > **Project**: Health Economic Model for Cardiovascular-Kidney-Metabolic (CKM) Syndrome  
-> **Status**: R4 revision after the fourth pre-submission review (Nov 2026; plan `manuscript/R4_PLAN.md`; branch r4-revision). Co-primary analyses: kidney effects HR-derived (`outputs/`, R3 run 42577707059) and trial-slope-matched (`CKM_ANALYSIS=matched`, `outputs_matched/`; cloud run pending). Full incremental analysis (`frontier_stage3.csv`). R3 deliverables in `manuscript/revised/R3/`; R4 deliverables go to `manuscript/revised/R4/` (tracked Word files, author "Author"; response table in markdown); log in `manuscript/NOTES.md`.  
+> **Status**: Release v1.1.0 (Dec 2026): updated tirzepatide, dulaglutide and sotagliflozin inputs (D-044 to D-046); add-on scenarios with identical triggers (D-047); pathway decomposition with Shapley values (D-048); phenotype subgroups with Monte Carlo SE (D-049). Co-primary analyses: kidney effects HR-derived (`outputs/`) and trial-slope-matched (`CKM_ANALYSIS=matched`, `outputs_matched/`); full incremental analysis (`frontier_stage3.csv`).  
 > **Engine**: WARDEN DES v2.0.6 (R package)  
-> **Last Updated**: 2026-11-15 (R4: fourth pre-submission review; decisions D-042, D-043)
+> **Last Updated**: 2026-12-17 (v1.1.0; decisions D-044 to D-049)
 
 ---
 
@@ -109,7 +109,7 @@ All scripts take an optional CKM stage argument and read sizes from `CKM_MODE` (
 | Run | pilot | production |
 |:--|:--|:--|
 | Base case (`run_base_case.R 3`; keeps patient-level output) | 500 pts | 20,000 pts |
-| Scenarios (`run_scenarios.R 3 structural|agents [part n_parts]`: 26 structural in 14 parts + 4 agent runs) | 200 pts | 20,000 pts |
+| Scenarios (`run_scenarios.R 3 structural|agents|r7|pathways [part n_parts]`: 29 structural in 16 parts, 4 agent runs, 16 pathway runs; workflow `task=targeted` runs base case, agents, `r7` and `pathways`) | 200 pts | 20,000 pts |
 | DSA (`run_dsa.R 3 [shard 26]`: 53 parameters, 26 shards) | 500 pts | 20,000 pts (= base case) |
 | Kidney calibration (`scripts/calibrate_kidney.R [--write]`, `scripts/kidney_slope_check.R [--write]`; analytic) | — | — |
 | Price scenarios (`scripts/price_scenarios.R`, post-processing) | — | exact from the base case |
